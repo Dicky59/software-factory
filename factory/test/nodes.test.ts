@@ -8,7 +8,8 @@ import { makeVerifyNode } from "../src/nodes/verify.ts";
 import { initialState, type FactoryState } from "../src/state.ts";
 import { VerifierError } from "../src/verify/docker.ts";
 import {
-  approve, emptyPatch, entry, failed, failing, goodPatch, issue, makeDeps, ok, passing, plan, requestChanges,
+  approve, approveWithUnmetRequirement, emptyPatch, entry, failed, failing, goodPatch, infeasiblePlan, issue, makeDeps, ok,
+  passing, plan, requestChanges,
 } from "./helpers.ts";
 
 const state = (change: Partial<FactoryState> = {}): FactoryState => ({ ...initialState(issue), ...change });
@@ -22,7 +23,7 @@ describe("plan node", () => {
   it("stores the plan and its cost", async () => {
     const { deps, calls } = makeDeps({ planner: [ok(plan, 0.2)] });
     const update = await makePlanNode(deps)(state());
-    expect(update).toEqual({ plan, costs: { plan: 0.2, implement: 0, review: 0 } });
+    expect(update).toEqual({ plan, costs: { plan: 0.2, implement: 0, review: 0 }, denials: [] });
     expect(calls[0]).toMatchObject({ role: "planner", cwd: "/work" });
     expect(calls[0]?.prompt).toContain("Count open tasks");
   });
@@ -112,8 +113,13 @@ describe("implement node", () => {
     expect(update.attempts).toHaveLength(2);
   });
 
-  it("refuses to run without a plan", async () => {
-    await expect(makeImplementNode(makeDeps().deps)(state())).rejects.toThrow(/without a plan/);
+  it("refuses to run without a plan, or with an infeasible one, and calls nothing", async () => {
+    for (const bad of [null, infeasiblePlan]) {
+      const { deps, workspace } = makeDeps();
+      await expect(makeImplementNode(deps)(state({ plan: bad }))).rejects.toThrow(/without a feasible plan/);
+      expect(deps.run).not.toHaveBeenCalled();
+      expect(workspace.collectPatch).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -174,7 +180,7 @@ describe("review node", () => {
   });
 
   it("rejects an approval that carries a blocker", async () => {
-    const { deps } = makeDeps({ reviewer: [ok({ verdict: "approve", findings: [{ severity: "blocker", message: "leaks" }] })] });
+    const { deps } = makeDeps({ reviewer: [ok({ ...approve, findings: [{ severity: "blocker", message: "leaks" }] })] });
     const update = await makeReviewNode(deps)(checked());
     expect(update.attempts?.[0]?.outcome).toBe("review_rejected");
   });
@@ -226,5 +232,63 @@ describe("fail node", () => {
       state({ attempt: 3, attempts: [{ attempt: 3, outcome: "verify_failed", failedStep: "test" }] }),
     );
     expect(update.failure).toEqual({ stage: "verify", reason: "max_attempts_verify_failed" });
+  });
+});
+
+describe("infeasible plans", () => {
+  it("end the run at the planner, keeping the plan for the summary", async () => {
+    const { deps } = makeDeps({ planner: [ok(infeasiblePlan, 0.07)] });
+    const update = await makePlanNode(deps)(state());
+    expect(update.failure).toEqual({ stage: "plan", reason: "infeasible" });
+    expect(update.plan).toEqual(infeasiblePlan);
+    expect(update.costs?.plan).toBe(0.07);
+  });
+});
+
+describe("review against the issue", () => {
+  it("rejects an approval with an unmet requirement and feeds the requirement back", async () => {
+    const { deps } = makeDeps({ reviewer: [ok(approveWithUnmetRequirement)] });
+    const update = await makeReviewNode(deps)(checked());
+    expect(update.attempts?.[0]).toMatchObject({ outcome: "review_rejected", verdict: "approve" });
+    expect(update.feedback).toContain("[unmet requirement] Add the date-fns package");
+  });
+
+  it("rejects an approval whose criteria differ from the issue", async () => {
+    const { deps } = makeDeps({ reviewer: [ok({ ...approve, criteriaMatchIssue: false })] });
+    const update = await makeReviewNode(deps)(checked());
+    expect(update.attempts?.[0]?.outcome).toBe("review_rejected");
+    expect(update.feedback).toContain("do not match the issue");
+  });
+
+  it("shows the reviewer the issue as the authority", async () => {
+    const { deps, calls } = makeDeps();
+    await makeReviewNode(deps)(checked());
+    expect(calls[0]?.prompt).toContain("The issue is authoritative");
+    expect(calls[0]?.prompt).toContain("Count open tasks");
+  });
+});
+
+describe("denied tool calls", () => {
+  const denial = (target?: string) => ({ tool: "Edit", ...(target ? { target } : {}) });
+
+  it("are recorded from every agent, as tool and relative path", async () => {
+    const planner = makeDeps({ planner: [ok(plan, 0.1, [denial("/work/package.json")])] });
+    expect((await makePlanNode(planner.deps)(state())).denials).toEqual([{ tool: "Edit", path: "package.json" }]);
+
+    const implementer = makeDeps({ implementer: [ok("x", 0.1, [denial("/work/.github/workflows/ci.yml")])] });
+    const update = await makeImplementNode(implementer.deps)(state({ plan, denials: [{ tool: "Read", path: "earlier" }] }));
+    expect(update.denials).toEqual([
+      { tool: "Read", path: "earlier" },
+      { tool: "Edit", path: ".github/workflows/ci.yml" },
+    ]);
+
+    const reviewer = makeDeps({ reviewer: [ok(approve, 0.1, [denial("/copy-1/app/src/a.ts")])] });
+    expect((await makeReviewNode(reviewer.deps)(checked())).denials).toEqual([{ tool: "Edit", path: "app/src/a.ts" }]);
+  });
+
+  it("are recorded even when the agent fails", async () => {
+    const { deps } = makeDeps({ implementer: [{ ...failed("max_turns"), denials: [denial("/work/package.json")] }] });
+    const update = await makeImplementNode(deps)(state({ plan }));
+    expect(update.denials).toEqual([{ tool: "Edit", path: "package.json" }]);
   });
 });

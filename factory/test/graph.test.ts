@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { runIssue } from "../src/graph.ts";
-import { entry, emptyPatch, failed, failing, goodPatch, issue, makeDeps, ok, passing, approve, requestChanges } from "./helpers.ts";
+import {
+  approve, approveWithUnmetRequirement, emptyPatch, entry, failed, failing, goodPatch, infeasiblePlan, issue, makeDeps, ok,
+  passing, plan, requestChanges,
+} from "./helpers.ts";
 
 const run = (script: Parameters<typeof makeDeps>[0]) => {
   const fakes = makeDeps(script);
@@ -131,5 +134,82 @@ describe("verify never runs before the patch check has passed", () => {
       const before = events.slice(0, index);
       expect(before.lastIndexOf("cleanCopy")).toBeGreaterThan(before.lastIndexOf("collect"));
     });
+  });
+});
+
+describe("an issue that cannot be done within the rules", () => {
+  const dependencyIssue = {
+    number: 2,
+    title: "Format dates with date-fns",
+    body: "Add the date-fns package to the app and use formatDistanceToNow.",
+  };
+
+  it("fails as infeasible with zero implementer calls and no workspace use", async () => {
+    const fakes = makeDeps({ planner: [ok(infeasiblePlan, 0.03)] });
+    const state = await runIssue(dependencyIssue, fakes.deps);
+
+    expect(state).toMatchObject({ result: "failed", attempt: 0, failure: { stage: "plan", reason: "infeasible" } });
+    expect(fakes.calls.filter((c) => c.role === "implementer")).toHaveLength(0);
+    expect(fakes.calls.map((c) => c.role)).toEqual(["planner"]);
+    expect(fakes.events).toEqual(["planner", "recordFailure"]);
+    expect(fakes.workspace.collectPatch).not.toHaveBeenCalled();
+    expect(fakes.workspace.cleanCopy).not.toHaveBeenCalled();
+    expect(fakes.verifier.run).not.toHaveBeenCalled();
+    expect(fakes.publisher.publish).not.toHaveBeenCalled();
+  });
+
+  it("records the blockers in the summary, and nothing from the issue body", async () => {
+    const fakes = makeDeps({ planner: [ok(infeasiblePlan)] });
+    await runIssue(dependencyIssue, fakes.deps);
+    const [{ summary }] = (fakes.publisher.recordFailure as unknown as { mock: { calls: [{ summary: unknown }][] } }).mock.calls[0]!;
+    expect(summary).toMatchObject({
+      result: "failed",
+      failure: { stage: "plan", reason: "infeasible" },
+      blockers: infeasiblePlan.blockers,
+      attempts: 0,
+      costUsd: { implement: 0, review: 0 },
+    });
+    expect(JSON.stringify(summary)).not.toContain("formatDistanceToNow");
+  });
+
+  it("is spent only on the planner: the budget for the rest is untouched", async () => {
+    const fakes = makeDeps({ planner: [ok(infeasiblePlan, 0.03)] });
+    const state = await runIssue(dependencyIssue, fakes.deps);
+    expect(state.costs).toEqual({ plan: 0.03, implement: 0, review: 0 });
+  });
+});
+
+describe("a reviewer that approves while the issue is not met", () => {
+  it("does not publish, and sends the unmet requirement back", async () => {
+    const { final, calls, publisher } = run({ reviewer: [ok(approveWithUnmetRequirement), ok(approve)] });
+    const state = await final;
+    expect(state).toMatchObject({ result: "success", attempt: 2 });
+    expect(state.attempts.map((a) => a.outcome)).toEqual(["review_rejected", "approved"]);
+    expect(calls.filter((c) => c.role === "implementer")[1]?.prompt).toContain("[unmet requirement] Add the date-fns package");
+    expect(publisher.publish).toHaveBeenCalledOnce();
+  });
+
+  it("fails after three such approvals", async () => {
+    const state = await run({ reviewer: [ok(approveWithUnmetRequirement)] }).final;
+    expect(state).toMatchObject({ result: "failed", attempt: 3 });
+    expect(state.failure?.reason).toBe("max_attempts_review_rejected");
+  });
+});
+
+describe("denied tool calls", () => {
+  it("appear in the summary as tool and relative path, from all three agents", async () => {
+    const denial = (cwd: string, file: string) => ({ tool: "Edit", target: `${cwd}/${file}` });
+    const fakes = makeDeps({
+      planner: [ok(plan, 0.1, [denial("/work", "package.json")])],
+      implementer: [ok("x", 0.1, [denial("/work", ".github/workflows/ci.yml")])],
+      reviewer: [ok(approve, 0.1, [denial("/copy-1", "pnpm-lock.yaml")])],
+    });
+    await runIssue(issue, fakes.deps);
+    const [{ summary }] = (fakes.publisher.publish as unknown as { mock: { calls: [{ summary: { deniedToolCalls: unknown[] } }][] } }).mock.calls[0]!;
+    expect(summary.deniedToolCalls).toEqual([
+      { tool: "Edit", path: "package.json" },
+      { tool: "Edit", path: ".github/workflows/ci.yml" },
+      { tool: "Edit", path: "pnpm-lock.yaml" },
+    ]);
   });
 });

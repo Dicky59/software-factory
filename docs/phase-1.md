@@ -13,13 +13,23 @@ issue -> plan -> implement -> verify -> review -> publish
 
 | Node | Does | Tools | Output |
 |---|---|---|---|
-| plan | Reads issue and code, writes a plan with acceptance criteria | Read, Glob, Grep | JSON |
+| plan | Reads issue and code, decides if the issue is feasible, writes a plan with acceptance criteria | Read, Glob, Grep | JSON `{feasible, blockers[], summary, steps[], acceptanceCriteria[]}` |
 | implement | Changes code and tests | Read, Glob, Grep, Edit, Write | files in `app/src/**` and `app/test/**` |
 | verify | Orchestrator runs lint, typecheck, tests, build | none (no LLM) | pass/fail + log tail |
-| review | Fresh session judges the diff against the criteria | Read, Glob, Grep | `{verdict, findings[]}` |
+| review | Fresh session judges the diff against the original issue | Read, Glob, Grep | `{verdict, criteriaMatchIssue, requirements[], findings[]}` |
 | publish | Opens the PR | none (no LLM) | branch `factory/issue-N` |
 
 After 3 failed attempts: no PR. Comment on the issue with the reason and label it `factory:failed`.
+
+**Infeasible issues.** If the issue needs something agents may not do (a new dependency, a
+configuration or workflow change, anything outside `app/src/**` and `app/test/**`) or cannot be
+done as written, the planner sets `feasible: false` and lists `blockers[]`. The run ends as failed
+with reason `infeasible` before any implementation. The planner never plans a substitute.
+
+**The issue is the authority.** The reviewer lists every explicit requirement of the issue in
+`requirements[]` and marks each met or not. The orchestrator does not approve unless the verdict
+is `approve`, every requirement is met, `criteriaMatchIssue` is true and no finding is above
+`minor`. An unmet requirement, or acceptance criteria that differ from the issue, is a blocker.
 
 ## Agent runner
 One function wraps every agent call:
@@ -79,7 +89,9 @@ PRs opened with `GITHUB_TOKEN` do not start other workflows, so all checks run i
 - 30 minute job timeout
 
 ## Run summary `runs/issue-N.json`
-issue, result, attempts, cost per node, duration, review findings.
+issue (number and title only), result, failure (stage and reason), attempts and what happened in each,
+cost per node, duration, review findings, acceptance criteria, planner blockers, and the tool calls the
+sandbox denied (tool and relative path only). No logs and no issue body.
 
 ## Milestones
 1. Skeleton: workspace, Next.js app with a few tests, CI (done)

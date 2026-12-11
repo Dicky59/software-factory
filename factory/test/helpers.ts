@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { AgentResult } from "../src/agent/runAgent.ts";
+import type { AgentResult, Denial } from "../src/agent/runAgent.ts";
 import type { Deps, Publisher } from "../src/deps.ts";
 import type { PatchEntry } from "../src/patch/check.ts";
 import type { Plan, Review } from "../src/schemas.ts";
@@ -8,15 +8,32 @@ import type { VerifyResult, Verifier } from "../src/verify/docker.ts";
 import type { CollectedPatch, Workspace } from "../src/workspace.ts";
 
 export const issue: Issue = { number: 7, title: "Count open tasks", body: "Show how many are open." };
-export const plan: Plan = { summary: "s", steps: ["a"], acceptanceCriteria: ["shows the count"] };
-export const approve: Review = { verdict: "approve", findings: [] };
+export const plan: Plan = {
+  feasible: true, blockers: [], summary: "s", steps: ["a"], acceptanceCriteria: ["shows the count"],
+};
+export const infeasiblePlan: Plan = {
+  feasible: false,
+  blockers: ["Needs the date-fns dependency, which agents cannot add"],
+  summary: "Cannot be done as written",
+  steps: [],
+  acceptanceCriteria: [],
+};
+const met = [{ requirement: "shows the count", met: true }];
+export const approve: Review = { verdict: "approve", criteriaMatchIssue: true, requirements: met, findings: [] };
 export const requestChanges: Review = {
   verdict: "request_changes",
+  criteriaMatchIssue: true,
+  requirements: met,
   findings: [{ severity: "major", file: "app/src/x.ts", message: "wrong count" }],
 };
+/** The reviewer says "approve" but an explicit requirement of the issue is not met. */
+export const approveWithUnmetRequirement: Review = {
+  ...approve,
+  requirements: [...met, { requirement: "Add the date-fns package", met: false }],
+};
 
-export const ok = <T>(output: T, costUsd = 0.1): AgentResult<T> => ({
-  ok: true, output, costUsd, turns: 1, denials: [],
+export const ok = <T>(output: T, costUsd = 0.1, denials: Denial[] = []): AgentResult<T> => ({
+  ok: true, output, costUsd, turns: 1, denials,
 });
 export const failed = (reason: "budget" | "max_turns" | "invalid_output" | "timeout" | "cli_error", costUsd = 0.1): AgentResult<never> => ({
   ok: false, reason, message: "agent said something private", costUsd, turns: 1, denials: [],

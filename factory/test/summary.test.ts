@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { artifactPublisher } from "../src/publisher.ts";
 import { initialState } from "../src/state.ts";
 import { buildSummary, runSummarySchema } from "../src/summary.ts";
-import { issue, requestChanges } from "./helpers.ts";
+import { infeasiblePlan, issue, plan, requestChanges } from "./helpers.ts";
 
 const dir = mkdtempSync(path.join(tmpdir(), "factory-summary-"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -37,7 +37,33 @@ describe("buildSummary", () => {
       costUsd: { plan: 0.1, implement: 0.4, review: 0.05, total: expect.closeTo(0.55) },
       durationMs: 1234,
       reviewFindings: requestChanges.findings,
+      acceptanceCriteria: [],
+      blockers: [],
+      deniedToolCalls: [],
     });
+  });
+
+  it("records the acceptance criteria, blockers and denied calls", () => {
+    const summary = buildSummary(
+      {
+        ...finished,
+        plan: infeasiblePlan,
+        denials: [{ tool: "Edit", path: "package.json" }, { tool: "Read" }],
+      },
+      1,
+    );
+    expect(summary.blockers).toEqual(infeasiblePlan.blockers);
+    expect(summary.acceptanceCriteria).toEqual([]);
+    expect(summary.deniedToolCalls).toEqual([{ tool: "Edit", path: "package.json" }, { tool: "Read" }]);
+
+    const feasible = buildSummary({ ...finished, plan }, 1);
+    expect(feasible.acceptanceCriteria).toEqual(plan.acceptanceCriteria);
+    expect(feasible.blockers).toEqual([]);
+  });
+
+  it("caps the number of denied calls", () => {
+    const many = Array.from({ length: 80 }, (_, i) => ({ tool: "Edit", path: `f${i}` }));
+    expect(buildSummary({ ...finished, denials: many }, 1).deniedToolCalls).toHaveLength(50);
   });
 
   it("contains no issue body, patch or log text", () => {

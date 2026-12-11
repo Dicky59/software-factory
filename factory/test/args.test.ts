@@ -31,7 +31,7 @@ describe("buildArgs", () => {
     ]);
     expect(JSON.parse(args.at(-1)!)).toMatchObject({
       type: "object",
-      required: ["summary", "steps", "acceptanceCriteria"],
+      required: ["feasible", "blockers", "summary", "steps", "acceptanceCriteria"],
       additionalProperties: false,
     });
   });

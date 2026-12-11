@@ -1,11 +1,12 @@
 import type { Deps } from "../deps.ts";
+import { toDeniedCalls } from "../denials.ts";
 import { checkPatch } from "../patch/check.ts";
 import { implementerPrompt } from "../prompts.ts";
 import { ROLES } from "../roles.ts";
 import type { AttemptOutcome, AttemptRecord, FactoryState } from "../state.ts";
 
 export const makeImplementNode = (deps: Deps) => async (state: FactoryState): Promise<Partial<FactoryState>> => {
-  if (!state.plan) throw new Error("implement called without a plan");
+  if (!state.plan?.feasible) throw new Error("implement called without a feasible plan");
   const attempt = state.attempt + 1;
 
   // Whatever happens below, nothing from an earlier attempt counts as checked.
@@ -17,20 +18,21 @@ export const makeImplementNode = (deps: Deps) => async (state: FactoryState): Pr
     cwd: deps.workspace.dir,
   });
   const costs = { ...state.costs, implement: state.costs.implement + result.costUsd };
+  const denials = [...state.denials, ...toDeniedCalls(result.denials, deps.workspace.dir)];
 
   if (!result.ok) {
     if (result.reason === "budget") {
-      return { ...base, costs, attempts: record("agent_failed"), failure: { stage: "implement", reason: "budget" } };
+      return { ...base, costs, denials, attempts: record("agent_failed"), failure: { stage: "implement", reason: "budget" } };
     }
     return {
-      ...base, costs, attempts: record("agent_failed"),
+      ...base, costs, denials, attempts: record("agent_failed"),
       feedback: `The implementer stopped without finishing (${result.reason}). Continue the work.`,
     };
   }
 
   const rejected = async (feedback: string): Promise<Partial<FactoryState>> => {
     await deps.workspace.reset();
-    return { ...base, costs, attempts: record("patch_rejected"), feedback };
+    return { ...base, costs, denials, attempts: record("patch_rejected"), feedback };
   };
 
   let collected;
@@ -40,7 +42,7 @@ export const makeImplementNode = (deps: Deps) => async (state: FactoryState): Pr
     return rejected(`The changes could not be read as a patch: ${(error as Error).message}`);
   }
   if (collected.bytes === 0) {
-    return { ...base, costs, attempts: record("empty_patch"), feedback: "No files were changed. Make the change." };
+    return { ...base, costs, denials, attempts: record("empty_patch"), feedback: "No files were changed. Make the change." };
   }
 
   const check = checkPatch(collected.entries, collected.bytes);
@@ -57,7 +59,7 @@ export const makeImplementNode = (deps: Deps) => async (state: FactoryState): Pr
     return rejected(`The patch did not apply cleanly to the baseline: ${(error as Error).message}`);
   }
   return {
-    ...base, costs, attempts: record("implemented"), feedback: null,
+    ...base, costs, denials, attempts: record("implemented"), feedback: null,
     patch: collected.patch, patchChecked: true, copyDir: copy.dir,
   };
 };

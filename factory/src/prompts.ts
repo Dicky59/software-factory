@@ -50,10 +50,15 @@ export function reviewerPrompt(
     issueBlock(issue, n),
     block("ACCEPTANCE_CRITERIA", plan.acceptanceCriteria.map((c) => `- ${c}`).join("\n"), n),
     block("DIFF", patch, n),
-    "The working directory holds the code with this diff applied. Review it.",
+    "The issue is authoritative. The acceptance criteria were written by a planner and may differ " +
+      "from it. The working directory holds the code with this diff applied. Review it.",
   ].join("\n\n");
 }
 
 export function findingsFeedback(review: Review): string {
-  return review.findings.map((f) => `[${f.severity}]${f.file ? ` ${f.file}:` : ""} ${f.message}`).join("\n");
+  return [
+    ...review.requirements.filter((r) => !r.met).map((r) => `[unmet requirement] ${r.requirement}`),
+    ...(review.criteriaMatchIssue ? [] : ["[blocker] The acceptance criteria do not match the issue"]),
+    ...review.findings.map((f) => `[${f.severity}]${f.file ? ` ${f.file}:` : ""} ${f.message}`),
+  ].join("\n");
 }

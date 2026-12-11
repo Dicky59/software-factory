@@ -2,15 +2,23 @@ import { describe, expect, it } from "vitest";
 import { LIMITS } from "../src/index.ts";
 import { afterImplement, afterPlan, afterReview, afterVerify, isApproved } from "../src/routing.ts";
 import { initialState } from "../src/state.ts";
-import { approve, failing, issue, passing, requestChanges } from "./helpers.ts";
+import { approve, approveWithUnmetRequirement, failing, infeasiblePlan, issue, passing, plan, requestChanges } from "./helpers.ts";
 
 const state = (change: object = {}) => ({ ...initialState(issue), ...change });
 const last = LIMITS.maxAttempts;
 
 describe("afterPlan", () => {
-  it("goes on, or fails if the planner failed", () => {
-    expect(afterPlan(state())).toBe("implement");
+  it("goes on with a feasible plan", () => {
+    expect(afterPlan(state({ plan }))).toBe("implement");
+  });
+
+  it("fails if the planner failed", () => {
     expect(afterPlan(state({ failure: { stage: "plan", reason: "x" } }))).toBe("fail");
+    expect(afterPlan(state({ plan: null }))).toBe("fail");
+  });
+
+  it("fails on an infeasible plan even if nothing recorded a failure", () => {
+    expect(afterPlan(state({ plan: infeasiblePlan, failure: null }))).toBe("fail");
   });
 });
 
@@ -60,14 +68,26 @@ describe("afterReview", () => {
 
   it("does not trust an approval that carries a blocker or major finding", () => {
     for (const severity of ["blocker", "major"] as const) {
-      const review = { verdict: "approve" as const, findings: [{ severity, message: "bad" }] };
+      const review = { ...approve, findings: [{ severity, message: "bad" }] };
       expect(isApproved(review)).toBe(false);
       expect(afterReview(state({ review, attempt: 1 }))).toBe("implement");
     }
   });
 
+  it("does not trust an approval while an explicit requirement of the issue is unmet", () => {
+    expect(isApproved(approveWithUnmetRequirement)).toBe(false);
+    expect(afterReview(state({ review: approveWithUnmetRequirement, attempt: 1 }))).toBe("implement");
+    expect(afterReview(state({ review: approveWithUnmetRequirement, attempt: last }))).toBe("fail");
+  });
+
+  it("does not trust an approval when the criteria differ from the issue", () => {
+    const review = { ...approve, criteriaMatchIssue: false };
+    expect(isApproved(review)).toBe(false);
+    expect(afterReview(state({ review, attempt: 1 }))).toBe("implement");
+  });
+
   it("accepts an approval with only minor findings", () => {
-    expect(isApproved({ verdict: "approve", findings: [{ severity: "minor", message: "nit" }] })).toBe(true);
+    expect(isApproved({ ...approve, findings: [{ severity: "minor", message: "nit" }] })).toBe(true);
   });
 
   it("fails when the reviewer failed", () => {

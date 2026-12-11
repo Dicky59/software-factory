@@ -30,6 +30,9 @@ export type Failure = {
 
 export type Costs = { plan: number; implement: number; review: number };
 
+/** A tool call the sandbox refused: the tool and a relative path, nothing else. */
+export type DeniedCall = { tool: string; path?: string };
+
 export const State = new StateSchema({
   issue: z.custom<Issue>(),
   plan: z.custom<Plan | null>(),
@@ -46,6 +49,7 @@ export const State = new StateSchema({
   review: z.custom<Review | null>(),
   attempts: z.custom<AttemptRecord[]>(),
   costs: z.custom<Costs>(),
+  denials: z.custom<DeniedCall[]>(),
   failure: z.custom<Failure | null>(),
   result: z.enum(["running", "success", "failed"]),
 });
@@ -65,6 +69,7 @@ export function initialState(issue: Issue): FactoryState {
     review: null,
     attempts: [],
     costs: { plan: 0, implement: 0, review: 0 },
+    denials: [],
     failure: null,
     result: "running",
   };

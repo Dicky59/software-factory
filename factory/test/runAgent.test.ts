@@ -4,7 +4,12 @@ import { runAgent } from "../src/agent/runAgent.ts";
 import { IssueBudget } from "../src/budget.ts";
 import { ROLES } from "../src/roles.ts";
 
-const review = { verdict: "approve", findings: [] };
+const review = {
+  verdict: "approve",
+  criteriaMatchIssue: true,
+  requirements: [{ requirement: "r", met: true }],
+  findings: [],
+};
 
 const cliJson = (overrides: object = {}) =>
   JSON.stringify({
