@@ -83,7 +83,7 @@ issue, result, attempts, cost per node, duration, review findings.
 
 ## Milestones
 1. Skeleton: workspace, Next.js app with a few tests, CI
-2. Agent runner with budget limits, tested with a mock
+2. Agent runner with budget limits, tested with a mock (done: smoke-tested against the real CLI)
 3. Graph with all nodes, runs locally on an issue text file
 4. Docker-isolated verify
 5. GitHub workflow, first real PR
