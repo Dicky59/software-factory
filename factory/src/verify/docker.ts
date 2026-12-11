@@ -20,7 +20,7 @@ export const MOUNTED_DIRS = ["app/src", "app/test"] as const;
 
 const LOG_TAIL_CHARS = 4000;
 /** Colour codes cost tokens and say nothing. Stripped here because passing NO_COLOR would mean passing an environment variable. */
-const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
+const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[ -/]*[@-~]`, "g");
 export const tail = (text: string) => text.replace(ANSI, "").slice(-LOG_TAIL_CHARS);
 const STEP_TIMEOUT_MS = 5 * 60_000;
 const DOCKER_ERROR_EXIT = 125;
