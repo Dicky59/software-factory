@@ -19,6 +19,9 @@ export const STEPS = ["lint", "typecheck", "test", "build"] as const;
 export const MOUNTED_DIRS = ["app/src", "app/test"] as const;
 
 const LOG_TAIL_CHARS = 4000;
+/** Colour codes cost tokens and say nothing. Stripped here because passing NO_COLOR would mean passing an environment variable. */
+const ANSI = /\u001b\[[0-9;?]*[ -/]*[@-~]/g;
+export const tail = (text: string) => text.replace(ANSI, "").slice(-LOG_TAIL_CHARS);
 const STEP_TIMEOUT_MS = 5 * 60_000;
 const DOCKER_ERROR_EXIT = 125;
 
@@ -140,7 +143,7 @@ export class DockerVerifier implements Verifier {
         throw new VerifierError(`docker could not run the ${step} step: ${(run.stderr || "no output").slice(0, 300)}`);
       }
       const ok = run.code === 0;
-      steps.push({ name: step, ok, logTail: (run.stdout + run.stderr).slice(-LOG_TAIL_CHARS) });
+      steps.push({ name: step, ok, logTail: tail(run.stdout + run.stderr) });
       if (!ok) break;
     }
     return { passed: steps.length === STEPS.length && steps.every((s) => s.ok), steps };

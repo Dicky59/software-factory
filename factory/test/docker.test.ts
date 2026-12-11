@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Exec, ExecRequest, ExecResult } from "../src/agent/exec.ts";
 import {
-  assertSafeMounts, buildDockerArgs, DockerVerifier, MOUNTED_DIRS, STEPS, VerifierError,
+  assertSafeMounts, buildDockerArgs, DockerVerifier, MOUNTED_DIRS, STEPS, tail, VerifierError,
 } from "../src/verify/docker.ts";
 
 const sandbox = mkdtempSync(path.join(tmpdir(), "factory-docker-"));
@@ -97,6 +97,14 @@ describe("assertSafeMounts", () => {
   it("refuses characters that could add mount options", () => {
     const evil = path.join(sandbox, "a,source=");
     expect(() => assertSafeMounts(evil, [path.join(evil, "app/src")], [])).toThrow(/Unsafe/);
+  });
+});
+
+describe("tail", () => {
+  it("strips colour codes and keeps the end", () => {
+    expect(tail("\u001b[31mFAIL\u001b[39m \u001b[2m8:46\u001b[22m")).toBe("FAIL 8:46");
+    expect(tail("a".repeat(5000) + "END")).toHaveLength(4000);
+    expect(tail("a".repeat(5000) + "END").endsWith("END")).toBe(true);
   });
 });
 

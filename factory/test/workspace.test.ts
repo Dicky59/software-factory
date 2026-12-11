@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -93,8 +93,13 @@ describe("collectPatch", () => {
   it("sees an executable bit and a nested .git", async () => {
     const ws = await open();
     put(ws.dir, "app/src/run.sh", "#!/bin/sh\n");
-    git(ws.dir, "add", "app/src/run.sh");
-    git(ws.dir, "update-index", "--chmod=+x", "app/src/run.sh");
+    if (process.platform === "win32") {
+      // Windows git ignores file modes on disk, so set it in the index, which `add -A` keeps.
+      git(ws.dir, "add", "app/src/run.sh");
+      git(ws.dir, "update-index", "--chmod=+x", "app/src/run.sh");
+    } else {
+      chmodSync(path.join(ws.dir, "app/src/run.sh"), 0o755);
+    }
     put(ws.dir, "app/src/.gitmodules", "[submodule]\n");
     const { entries, patch } = await ws.collectPatch();
     const result = checkPatch(entries, Buffer.byteLength(patch));
