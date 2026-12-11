@@ -82,11 +82,12 @@ PRs opened with `GITHUB_TOKEN` do not start other workflows, so all checks run i
 issue, result, attempts, cost per node, duration, review findings.
 
 ## Milestones
-1. Skeleton: workspace, Next.js app with a few tests, CI
+1. Skeleton: workspace, Next.js app with a few tests, CI (done)
 2. Agent runner with budget limits, tested with a mock (done: smoke-tested against the real CLI)
-3. Graph with all nodes, runs locally on an issue text file
+3. Graph with all nodes, runs locally on an issue text file (real local runs verify in a minimal Docker runner; nothing generated runs on the host)
 4. Docker-isolated verify
-5. GitHub workflow, first real PR
+5. GitHub workflow, first real PR. Before the first real issue run, run the smoke test on Linux,
+   including a `/proc/self/environ` read check.
 6. README with architecture, safety model and results
 
 ## Done when
