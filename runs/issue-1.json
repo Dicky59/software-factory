@@ -1,0 +1,41 @@
+{
+  "issue": {
+    "number": 1,
+    "title": "Show how many tasks are still open"
+  },
+  "result": "success",
+  "failure": null,
+  "attempts": 1,
+  "attemptLog": [
+    {
+      "attempt": 1,
+      "outcome": "approved",
+      "verdict": "approve"
+    }
+  ],
+  "costUsd": {
+    "plan": 0.0176331,
+    "implement": 0.0365969,
+    "review": 0.0159669,
+    "total": 0.0701969
+  },
+  "durationMs": 42865,
+  "reviewFindings": [
+    {
+      "severity": "minor",
+      "file": "app/src/components/TaskList.tsx",
+      "message": "The label is derived from state on every render, so it updates on add, complete and delete. The tests cover only the pure function, not the component. That is acceptable for this change."
+    }
+  ],
+  "acceptanceCriteria": [
+    "A line is shown above the task list showing how many tasks are left, e.g. \"2 tasks left\".",
+    "The count counts only tasks that are not done.",
+    "Exactly one open task shows \"1 task left\".",
+    "When every task is done, or there are no tasks, the line shows \"All done\".",
+    "The count updates when a task is added.",
+    "The count updates when a task is completed.",
+    "The count updates when a task is deleted."
+  ],
+  "blockers": [],
+  "deniedToolCalls": []
+}

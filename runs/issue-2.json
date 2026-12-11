@@ -1,0 +1,27 @@
+{
+  "issue": {
+    "number": 2,
+    "title": "Format task creation dates with date-fns"
+  },
+  "result": "failed",
+  "failure": {
+    "stage": "plan",
+    "reason": "infeasible"
+  },
+  "attempts": 0,
+  "attemptLog": [],
+  "costUsd": {
+    "plan": 0.0113024,
+    "implement": 0,
+    "review": 0,
+    "total": 0.0113024
+  },
+  "durationMs": 6633,
+  "reviewFindings": [],
+  "acceptanceCriteria": [],
+  "blockers": [
+    "The issue requires adding the `date-fns` package. That means editing app/package.json and the lockfile, which are outside app/src/** and app/test/**, and the implementer cannot add dependencies.",
+    "`date-fns` is not in app/package.json, so `formatDistanceToNow` can't be imported. Reimplementing it by hand would not meet the issue."
+  ],
+  "deniedToolCalls": []
+}

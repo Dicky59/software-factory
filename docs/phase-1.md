@@ -96,7 +96,7 @@ sandbox denied (tool and relative path only). No logs and no issue body.
 ## Milestones
 1. Skeleton: workspace, Next.js app with a few tests, CI (done)
 2. Agent runner with budget limits, tested with a mock (done: smoke-tested against the real CLI)
-3. Graph with all nodes, runs locally on an issue text file (real local runs verify in a minimal Docker runner; nothing generated runs on the host)
+3. Graph with all nodes, runs locally on an issue text file (done: real local runs verify in a minimal Docker runner, nothing generated runs on the host)
 4. Docker-isolated verify
 5. GitHub workflow, first real PR. Before the first real issue run, run the smoke test on Linux,
    including a `/proc/self/environ` read check.
