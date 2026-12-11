@@ -14,7 +14,7 @@ issue -> plan -> implement -> verify -> review -> publish
 | Node | Does | Tools | Output |
 |---|---|---|---|
 | plan | Reads issue and code, writes a plan with acceptance criteria | Read, Glob, Grep | JSON |
-| implement | Changes code and tests | Read, Glob, Grep, Edit, Write | files in `app/` |
+| implement | Changes code and tests | Read, Glob, Grep, Edit, Write | files in `app/src/**` and `app/test/**` |
 | verify | Orchestrator runs lint, typecheck, tests, build | none (no LLM) | pass/fail + log tail |
 | review | Fresh session judges the diff against the criteria | Read, Glob, Grep | `{verdict, findings[]}` |
 | publish | Opens the PR | none (no LLM) | branch `factory/issue-N` |
@@ -38,8 +38,18 @@ sender and the issue author are the repo owner.
   `persist-credentials: false`; install with `pnpm install --frozen-lockfile --ignore-scripts`;
   run the orchestrator; upload the patch and run summary as artifacts.
 - **Job `publish`**: permissions `contents: write`, `pull-requests: write`,
-  `issues: write`; applies the patch, rejects protected paths, pushes, opens
+  `issues: write`; checks the patch (below), applies it, pushes, opens
   the PR or comments on failure. Runs no generated code.
+
+### Patch check
+Allowlist: agents may change only `app/src/**` and `app/test/**`. The whole
+patch is rejected if it:
+- touches any other path, whether added, modified or deleted
+- renames or copies a file where either the old or the new path is outside the allowlist
+- adds a symlink, or turns a file into one
+
+When the check is built, it gets unit tests for each of these cases, with both
+directions of a rename, plus an allowed patch that passes.
 
 Verify runs in `docker run --network none` with no environment variables passed through.
 

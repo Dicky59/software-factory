@@ -37,7 +37,7 @@ docs/               specs and decisions
 2. The implementer has no shell. Only the orchestrator runs commands.
 3. Generated code runs only in a container with no network and no secrets.
 4. The job holding the API key has no write access to the repo.
-5. Agents cannot change `factory/`, `.github/`, `CLAUDE.md`, `package.json`, lockfiles,
-   `pnpm-workspace.yaml`, `tsconfig*.json` or any `*.config.*` file.
+5. Agents may change only `app/src/**` and `app/test/**`. The publish job rejects any
+   patch that touches another path (either side of a rename) or adds a symlink.
 6. The builder never reviews its own work: the reviewer is a fresh session.
 7. Nothing is merged without a human.
