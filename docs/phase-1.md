@@ -23,12 +23,29 @@ After 3 failed attempts: no PR. Comment on the issue with the reason and label i
 
 ## Agent runner
 One function wraps every agent call:
-- `claude --bare -p`, `--output-format json`, `--json-schema` where JSON is expected
-- `--permission-mode dontAsk`, tools restricted to the table above
-- `--max-turns` and `--max-budget-usd` on every call
+- `claude --bare --restricted -p`, `--output-format json`, `--json-schema` where JSON is expected
+- `--restricted` confines the file tools to the working directory
+- `--permission-mode dontAsk`; `--tools` limits the tools to the table above
+- the implementer alone gets `--allowedTools "Edit(app/src/**)" "Edit(app/test/**)"`
+- `--disallowedTools "Read(**/.env*)"`
+- `--strict-mcp-config`, `--disable-slash-commands`, `--no-session-persistence`
+- `--max-turns`, `--max-budget-usd` and `--model` on every call, plus a wall-clock timeout
 - `--append-system-prompt-file factory/prompts/<role>.md` (bare mode skips CLAUDE.md)
-- records `total_cost_usd`
+- the prompt goes over stdin; the process is spawned without a shell, on Windows and Linux
+- the process gets an allowlisted environment (no `GITHUB_TOKEN`)
 - auth: `ANTHROPIC_API_KEY` (bare mode does not use a subscription login)
+- records `total_cost_usd`; a started call that reports none is charged its whole cap
+- JSON output is validated again with Zod
+
+Each call is capped at the smaller of the role cap and what is left of the issue budget.
+The implementer's cap also leaves the reviewer's cap untouched, so a finished attempt can
+be reviewed (the CLI cap is an estimate and can overshoot).
+
+| Role | Max turns | Cap USD | Timeout |
+|---|---|---|---|
+| planner | 20 | 0.40 | 5 min |
+| implementer | 50 | 1.00 | 10 min |
+| reviewer | 20 | 0.40 | 5 min |
 
 ## Workflow `factory.yml`
 Trigger: `issues: [labeled]`, only when the label is `factory` and both the

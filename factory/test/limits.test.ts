@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LIMITS } from "../src/index.js";
+import { LIMITS } from "../src/index.ts";
 
 describe("limits", () => {
   it("matches the phase 1 spec", () => {

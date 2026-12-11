@@ -7,3 +7,4 @@ coverage/
 .env.*
 .claude/settings.local.json
 next-env.d.ts
+factory/smoke-report.json
