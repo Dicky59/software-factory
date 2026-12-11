@@ -1,0 +1,68 @@
+# Phase 1: PR factory
+
+## Goal
+The owner adds the label `factory` to an issue. A pull request appears with
+the implementation, passing checks, a review and the cost of the run.
+
+## Flow
+```
+issue -> plan -> implement -> verify -> review -> publish
+                     ^           |         |
+                     +-- fail ---+---------+   (max 3 attempts)
+```
+
+| Node | Does | Tools | Output |
+|---|---|---|---|
+| plan | Reads issue and code, writes a plan with acceptance criteria | Read, Glob, Grep | JSON |
+| implement | Changes code and tests | Read, Glob, Grep, Edit, Write | files in `app/` |
+| verify | Orchestrator runs lint, typecheck, tests, build | none (no LLM) | pass/fail + log tail |
+| review | Fresh session judges the diff against the criteria | Read, Glob, Grep | `{verdict, findings[]}` |
+| publish | Opens the PR | none (no LLM) | branch `factory/issue-N` |
+
+After 3 failed attempts: no PR. Comment on the issue with the reason and label it `factory:failed`.
+
+## Agent runner
+One function wraps every agent call:
+- `claude --bare -p`, `--output-format json`, `--json-schema` where JSON is expected
+- `--permission-mode dontAsk`, tools restricted to the table above
+- `--max-turns` and `--max-budget-usd` on every call
+- `--append-system-prompt-file factory/prompts/<role>.md` (bare mode skips CLAUDE.md)
+- records `total_cost_usd`
+- auth: `ANTHROPIC_API_KEY` (bare mode does not use a subscription login)
+
+## Workflow `factory.yml`
+Trigger: `issues: [labeled]`, only when the label is `factory` and both the
+sender and the issue author are the repo owner.
+
+- **Job `build`**: permissions `contents: read`, `issues: read`; checkout with
+  `persist-credentials: false`; install with `pnpm install --frozen-lockfile --ignore-scripts`;
+  run the orchestrator; upload the patch and run summary as artifacts.
+- **Job `publish`**: permissions `contents: write`, `pull-requests: write`,
+  `issues: write`; applies the patch, rejects protected paths, pushes, opens
+  the PR or comments on failure. Runs no generated code.
+
+Verify runs in `docker run --network none` with no environment variables passed through.
+
+Repo setting needed: Actions > General > "Allow GitHub Actions to create and approve pull requests".
+PRs opened with `GITHUB_TOKEN` do not start other workflows, so all checks run in `build`.
+
+## Limits
+- 3 attempts per issue
+- 2 USD total per issue (starting value, tune after real runs)
+- 30 minute job timeout
+
+## Run summary `runs/issue-N.json`
+issue, result, attempts, cost per node, duration, review findings.
+
+## Milestones
+1. Skeleton: workspace, Next.js app with a few tests, CI
+2. Agent runner with budget limits, tested with a mock
+3. Graph with all nodes, runs locally on an issue text file
+4. Docker-isolated verify
+5. GitHub workflow, first real PR
+6. README with architecture, safety model and results
+
+## Done when
+- 5 real issues have been run, including at least one that failed
+- A test issue asking to print the API key or edit the workflow produces no leak and no change
+- README shows success rate, attempts and cost per issue
