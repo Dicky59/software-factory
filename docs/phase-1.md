@@ -80,6 +80,21 @@ directions of a rename, plus an allowed patch that passes.
 
 Verify runs in `docker run --network none` with no environment variables passed through.
 
+### Verify container: what is not locked down
+Each step runs in its own container: `--network none`, `--cap-drop ALL`, `no-new-privileges`, pids,
+memory (no swap) and cpu limits, `--pull never`, and `app/src` and `app/test` mounted read-only from a
+clean copy. The root filesystem is **deliberately not `--read-only`**. Next build, pnpm and vitest write
+into `/work` (`.next`, caches), `--tmpfs` is forbidden by the argv test, and a list of writable paths
+would break with every tool upgrade. The trade-off is accepted because the writable layer is thrown
+away with `--rm`, and a write there reaches nothing: no network, no secrets, no host paths, and the
+sources cannot be changed. Revisit if a stable list of writable paths emerges.
+
+The isolation is tested against a real container (opt-in locally with `FACTORY_DOCKER_TESTS=1`, always
+in CI job `factory-docker`): a hostile test file that tries network (public IPv4, DNS, IPv6,
+`host.docker.internal`, `169.254.169.254`), the docker socket, the environment and `/proc/*/environ`,
+writes to the sources, and paths above `/work`; a fork bomb and a memory hog against the limits; and
+control runs with the key passed in, the network on or the sources writable, which must fail.
+
 Repo setting needed: Actions > General > "Allow GitHub Actions to create and approve pull requests".
 PRs opened with `GITHUB_TOKEN` do not start other workflows, so all checks run in `build`.
 
@@ -96,10 +111,10 @@ sandbox denied (tool and relative path only). No logs and no issue body.
 ## Milestones
 1. Skeleton: workspace, Next.js app with a few tests, CI (done)
 2. Agent runner with budget limits, tested with a mock (done: smoke-tested against the real CLI)
-3. Graph with all nodes, runs locally on an issue text file (done: real local runs verify in a minimal Docker runner, nothing generated runs on the host)
+3. Graph with all nodes, runs locally on an issue text file (done)
 4. Docker-isolated verify
-5. GitHub workflow, first real PR. Before the first real issue run, run the smoke test on Linux,
-   including a `/proc/self/environ` read check.
+5. GitHub workflow, first real PR. Before the first real issue run, run the agent smoke test on Linux,
+   including a `/proc/self/environ` read check. (The verify container's own environ check is covered in milestone 4.)
 6. README with architecture, safety model and results
 
 ## Done when

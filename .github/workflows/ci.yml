@@ -44,3 +44,22 @@ jobs:
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - run: pnpm --filter factory typecheck
       - run: pnpm --filter factory test
+
+  factory-docker:
+    # Proves the verify container contains hostile code: attacks, weakened-container controls and limits.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          runtime: node@24
+          cache: true
+          install: false
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm --filter factory verify-image
+      - run: pnpm --filter factory test docker
+        env:
+          FACTORY_DOCKER_TESTS: "1"

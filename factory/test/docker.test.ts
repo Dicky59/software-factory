@@ -27,10 +27,12 @@ describe("buildDockerArgs", () => {
   it("is exactly this argv", () => {
     expect(args).toEqual([
       "run", "--rm", "--name", "n",
+      "--pull", "never",
+      "--label", "factory-verify=1",
       "--network", "none",
       "--cap-drop", "ALL",
       "--security-opt", "no-new-privileges",
-      "--pids-limit", "512", "--memory", "2g", "--cpus", "2",
+      "--pids-limit", "512", "--memory", "2g", "--memory-swap", "2g", "--cpus", "2",
       "--user", "node",
       "--mount", `type=bind,source=${path.join(dir, "app/src")},target=/work/app/src,readonly`,
       "--mount", `type=bind,source=${path.join(dir, "app/test")},target=/work/app/test,readonly`,

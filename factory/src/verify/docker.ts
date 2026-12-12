@@ -21,7 +21,8 @@ export const MOUNTED_DIRS = ["app/src", "app/test"] as const;
 const LOG_TAIL_CHARS = 4000;
 /** Colour codes cost tokens and say nothing. Stripped here because passing NO_COLOR would mean passing an environment variable. */
 const ANSI = new RegExp(`${String.fromCharCode(27)}\\[[0-9;?]*[ -/]*[@-~]`, "g");
-export const tail = (text: string) => text.replace(ANSI, "").slice(-LOG_TAIL_CHARS);
+export const stripAnsi = (text: string) => text.replace(ANSI, "");
+export const tail = (text: string) => stripAnsi(text).slice(-LOG_TAIL_CHARS);
 const STEP_TIMEOUT_MS = 5 * 60_000;
 const DOCKER_ERROR_EXIT = 125;
 
@@ -62,11 +63,16 @@ export function buildDockerArgs({ name, image, copyDir, command }: DockerRun): s
   return [
     "run", "--rm",
     "--name", name,
+    // Never fetch an image: a missing tag must fail fast. The label lets leaked containers be found.
+    "--pull", "never",
+    "--label", "factory-verify=1",
     "--network", "none",
     "--cap-drop", "ALL",
     "--security-opt", "no-new-privileges",
     "--pids-limit", "512",
     "--memory", "2g",
+    // Without this, a host with swap lets the container use twice its memory limit.
+    "--memory-swap", "2g",
     "--cpus", "2",
     "--user", "node",
     ...mounts,
@@ -76,7 +82,7 @@ export function buildDockerArgs({ name, image, copyDir, command }: DockerRun): s
   ];
 }
 
-function dockerEnv(): Record<string, string> {
+export function dockerEnv(): Record<string, string> {
   const keep = new Set([
     "PATH", "HOME", "USERPROFILE", "SYSTEMROOT", "TEMP", "TMP", "APPDATA", "LOCALAPPDATA",
     "PROGRAMDATA", "DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG",
