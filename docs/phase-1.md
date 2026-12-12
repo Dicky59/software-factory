@@ -112,7 +112,7 @@ sandbox denied (tool and relative path only). No logs and no issue body.
 1. Skeleton: workspace, Next.js app with a few tests, CI (done)
 2. Agent runner with budget limits, tested with a mock (done: smoke-tested against the real CLI)
 3. Graph with all nodes, runs locally on an issue text file (done)
-4. Docker-isolated verify
+4. Docker-isolated verify (done: the mechanism came with milestone 3; this milestone proved it with hostile code, controls and a CI job)
 5. GitHub workflow, first real PR. Before the first real issue run, run the agent smoke test on Linux,
    including a `/proc/self/environ` read check. (The verify container's own environ check is covered in milestone 4.)
 6. README with architecture, safety model and results
